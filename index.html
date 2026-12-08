@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Sarraf Vitrin - Haber oynatıcısı</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #oynatici, #oynatici iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+  #bilgi { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: #888; font: 15px/1.5 Arial, sans-serif; padding: 0 20px; }
+</style>
+</head>
+<body>
+<div id="bilgi">Sarraf Vitrin haber oynatıcısı. Bu sayfa vitrin ekranının içinde kullanılır.</div>
+<div id="oynatici"></div>
+<script>
+/* Sarraf Vitrin haber oynatıcısı (ES5).
+   Vitrin, haber kanalının YouTube canlı yayınını bu sayfanın içinden gösterir.
+   Adres: ?k=<YouTube kanal kimliği UC...> ya da ?v=<video kimliği>
+   Durum, üstteki vitrin sayfasına postMessage ile bildirilir: { sv: 'oynatici', durum: 'hazir'|'oynuyor'|'hata', kod: <YouTube hata kodu> } */
+(function () {
+  function param(ad) {
+    var m = new RegExp('[?&]' + ad + '=([^&#]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  var kanal = param('k'), video = param('v');
+  if (!/^UC[\w-]{20,}$/.test(kanal)) kanal = '';
+  if (!/^[\w-]{11}$/.test(video)) video = '';
+  function bildir(durum, kod) {
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ sv: 'oynatici', durum: durum, kod: kod || 0, k: kanal || video }, '*'); } catch (e) { }
+  }
+  if (!kanal && !video) return;
+  document.getElementById('bilgi').innerHTML = '';
+  window.onYouTubeIframeAPIReady = function () {
+    var pv = { autoplay: 1, mute: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 };
+    var secenek = { width: '100%', height: '100%', playerVars: pv, events: {
+      onReady: function (e) { bildir('hazir'); try { e.target.mute(); e.target.playVideo(); } catch (x) { } },
+      onError: function (e) { bildir('hata', e && e.data); },
+      onStateChange: function (e) { if (e.data === 1) bildir('oynuyor'); }
+    } };
+    if (kanal) { pv.channel = kanal; secenek.videoId = 'live_stream'; } else secenek.videoId = video;
+    try { new window.YT.Player('oynatici', secenek); } catch (x) { bildir('hata', -2); }
+  };
+  var s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = function () { bildir('hata', -1); };
+  document.getElementsByTagName('head')[0].appendChild(s);
+})();
+</script>
+</body>
+</html>
