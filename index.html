@@ -17,7 +17,8 @@
 <script>
 /* Sarraf Vitrin haber oynatıcısı (ES5).
    Vitrin, haber kanalının YouTube canlı yayınını bu sayfanın içinden gösterir.
-   Adres: ?k=<YouTube kanal kimliği UC...> ya da ?v=<video kimliği>
+   Adres: ?k=<YouTube kanal kimliği UC...> ya da ?v=<video kimliği>, sesli için &s=1&sv=<0-100>
+   Üstteki sayfa sesi postMessage ile değiştirebilir: { sv: 'ses', acik: true|false, seviye: 0-100 }
    Durum, üstteki vitrin sayfasına postMessage ile bildirilir: { sv: 'oynatici', durum: 'hazir'|'oynuyor'|'hata', kod: <YouTube hata kodu> } */
 (function () {
   function param(ad) {
@@ -25,6 +26,19 @@
     return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
   }
   var kanal = param('k'), video = param('v');
+  var ses = param('s') === '1', seviye = Math.max(0, Math.min(100, Number(param('sv')) || 60));
+  var oyn = null, oynadi = false;
+  function sesUygula() {
+    if (!oyn) return;
+    try { if (ses && seviye > 0) { oyn.unMute(); oyn.setVolume(seviye); } else oyn.mute(); } catch (e) { }
+  }
+  function dinle(e) {
+    var d = e && e.data;
+    if (!d || typeof d !== 'object' || d.sv !== 'ses') return;
+    ses = !!d.acik; if (d.seviye != null) seviye = Math.max(0, Math.min(100, Number(d.seviye) || 0));
+    sesUygula();
+  }
+  if (window.addEventListener) window.addEventListener('message', dinle, false); else if (window.attachEvent) window.attachEvent('onmessage', dinle);
   if (!/^UC[\w-]{20,}$/.test(kanal)) kanal = '';
   if (!/^[\w-]{11}$/.test(video)) video = '';
   function bildir(durum, kod) {
@@ -33,11 +47,15 @@
   if (!kanal && !video) return;
   document.getElementById('bilgi').innerHTML = '';
   window.onYouTubeIframeAPIReady = function () {
-    var pv = { autoplay: 1, mute: 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 };
+    var pv = { autoplay: 1, mute: ses ? 0 : 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1 };
     var secenek = { width: '100%', height: '100%', playerVars: pv, events: {
-      onReady: function (e) { bildir('hazir'); try { e.target.mute(); e.target.playVideo(); } catch (x) { } },
+      onReady: function (e) {
+        oyn = e.target; bildir('hazir');
+        sesUygula();
+        try { oyn.playVideo(); } catch (x) { }
+      },
       onError: function (e) { bildir('hata', e && e.data); },
-      onStateChange: function (e) { if (e.data === 1) bildir('oynuyor'); }
+      onStateChange: function (e) { if (e.data === 1) { oynadi = true; bildir('oynuyor'); } }
     } };
     if (kanal) { pv.channel = kanal; secenek.videoId = 'live_stream'; } else secenek.videoId = video;
     try { new window.YT.Player('oynatici', secenek); } catch (x) { bildir('hata', -2); }
